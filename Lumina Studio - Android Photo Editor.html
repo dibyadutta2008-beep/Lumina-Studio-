@@ -1,0 +1,1248 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="theme-color" content="#0f172a">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <title>Lumina Studio — Mobile Photo Editor</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Google Fonts: Inter & Playfair Display & JetBrains Mono & Pacifico -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@600&family=Pacifico&family=Playfair+Display:ital,wght@0,700;1,700&display=swap" rel="stylesheet">
+    
+    <!-- Phosphor Icons for crisp, modern Android Material-like icons -->
+    <script src="https://unpkg.com/@phosphor-icons/web"></script>
+
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        serif: ['Playfair Display', 'serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                        script: ['Pacifico', 'cursive'],
+                    },
+                    colors: {
+                        studio: {
+                            950: '#090d16',
+                            900: '#0f172a',
+                            800: '#1e293b',
+                            700: '#334155',
+                            accent: '#6366f1',
+                            violet: '#8b5cf6'
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        /* Custom styles for smooth touch interactions & custom range sliders */
+        * {
+            -webkit-tap-highlight-color: transparent;
+            user-select: none;
+        }
+
+        body {
+            background-color: #090d16;
+            color: #f8fafc;
+            overscroll-behavior-y: contain;
+        }
+
+        /* Hide scrollbars cleanly while keeping scrollability */
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+
+        /* Custom Native-feeling Range Slider */
+        input[type="range"] {
+            -webkit-appearance: none;
+            appearance: none;
+            background: transparent;
+            cursor: pointer;
+        }
+
+        input[type="range"]::-webkit-slider-runnable-track {
+            height: 6px;
+            border-radius: 999px;
+            background: #1e293b;
+        }
+
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            height: 20px;
+            width: 20px;
+            border-radius: 50%;
+            background: #818cf8;
+            border: 3px solid #ffffff;
+            margin-top: -7px;
+            box-shadow: 0 2px 8px rgba(99, 102, 241, 0.6);
+            transition: transform 0.1s ease;
+        }
+
+        input[type="range"]:active::-webkit-slider-thumb {
+            transform: scale(1.2);
+            background: #6366f1;
+        }
+
+        /* Checkered transparency grid behind canvas */
+        .canvas-checkerboard {
+            background-image: 
+                linear-gradient(45deg, #131b2e 25%, transparent 25%), 
+                linear-gradient(-45deg, #131b2e 25%, transparent 25%), 
+                linear-gradient(45deg, transparent 75%, #131b2e 75%), 
+                linear-gradient(-45deg, transparent 75%, #131b2e 75%);
+            background-size: 20px 20px;
+            background-position: 0 0, 0 10px, 10px -10px, -10px 0px;
+        }
+
+        @keyframes pulseGlow {
+            0%, 100% { box-shadow: 0 0 15px rgba(99, 102, 241, 0.3); }
+            50% { box-shadow: 0 0 25px rgba(139, 92, 246, 0.5); }
+        }
+        .glow-btn {
+            animation: pulseGlow 3s infinite;
+        }
+    </style>
+</head>
+<body class="h-[100dvh] w-screen overflow-hidden flex flex-col font-sans bg-studio-950 text-slate-100">
+
+    <!-- ==================== TOP APP BAR ==================== -->
+    <header class="h-14 px-3 bg-studio-900/90 backdrop-blur-md border-b border-slate-800/80 flex items-center justify-between z-30 shrink-0">
+        <!-- Left: Brand & Play Store Guide Info -->
+        <div class="flex items-center gap-2">
+            <button id="openUploadModalBtn" class="p-2 rounded-xl bg-slate-800/80 hover:bg-slate-700 active:scale-95 transition text-indigo-400" title="Open / New Image">
+                <i class="ph-bold ph-folder-open text-xl"></i>
+            </button>
+            <div class="flex flex-col">
+                <span class="font-bold text-sm tracking-tight bg-gradient-to-r from-indigo-400 to-violet-400 bg-clip-text text-transparent">Lumina Studio</span>
+                <span class="text-[10px] text-slate-400 leading-none">PRO EDITOR</span>
+            </div>
+        </div>
+
+        <!-- Center: History Controls (Undo / Compare / Reset) -->
+        <div class="flex items-center gap-1.5 bg-slate-800/60 p-1 rounded-xl border border-slate-700/50">
+            <button id="undoBtn" class="p-2 rounded-lg text-slate-300 hover:text-white hover:bg-slate-700/70 disabled:opacity-30 disabled:pointer-events-none active:scale-90 transition" title="Undo">
+                <i class="ph-bold ph-arrow-u-up-left text-lg"></i>
+            </button>
+            <button id="compareBtn" class="p-2 rounded-lg text-slate-300 hover:text-white hover:bg-slate-700/70 active:scale-90 transition" title="Hold to view original">
+                <i class="ph-bold ph-eye text-lg"></i>
+            </button>
+            <button id="resetBtn" class="p-2 rounded-lg text-rose-400 hover:bg-rose-500/20 active:scale-90 transition" title="Reset All">
+                <i class="ph-bold ph-arrow-counter-clockwise text-lg"></i>
+            </button>
+        </div>
+
+        <!-- Right: Play Store Guide & Export -->
+        <div class="flex items-center gap-2">
+            <button id="playStoreGuideBtn" class="p-2 rounded-xl bg-slate-800/80 text-emerald-400 hover:bg-slate-700 active:scale-95 transition" title="How to publish on Play Store without a laptop">
+                <i class="ph-bold ph-google-play-logo text-xl"></i>
+            </button>
+            <button id="exportModalBtn" class="px-3.5 py-2 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white font-semibold text-xs flex items-center gap-1.5 shadow-lg shadow-indigo-500/25 active:scale-95 transition">
+                <span>Export</span>
+                <i class="ph-bold ph-download-simple text-sm"></i>
+            </button>
+        </div>
+    </header>
+
+    <!-- ==================== MAIN CANVAS WORKSPACE ==================== -->
+    <main id="workspace" class="flex-1 relative flex items-center justify-center overflow-hidden p-4 canvas-checkerboard">
+        <!-- Empty State / Welcome Card (Hidden once image loads) -->
+        <div id="emptyState" class="max-w-sm w-full bg-studio-900/95 border border-slate-800 rounded-3xl p-6 text-center shadow-2xl z-10">
+            <div class="w-16 h-16 mx-auto mb-4 rounded-2xl bg-gradient-to-tr from-indigo-600 to-violet-600 flex items-center justify-center shadow-lg shadow-indigo-500/30">
+                <i class="ph-duotone ph-magic-wand text-3xl text-white"></i>
+            </div>
+            <h1 class="text-xl font-bold text-white mb-1">Start Editing</h1>
+            <p class="text-xs text-slate-400 mb-6">Import a photo from your Android gallery or test with high-res studio samples.</p>
+            
+            <label for="fileInput" class="w-full py-3.5 px-4 rounded-2xl bg-gradient-to-r from-indigo-600 to-violet-600 text-white font-semibold text-sm flex items-center justify-center gap-2 cursor-pointer shadow-lg shadow-indigo-600/30 active:scale-95 transition mb-4 glow-btn">
+                <i class="ph-bold ph-image text-lg"></i>
+                <span>Open Gallery / Camera</span>
+            </label>
+
+            <div class="text-[11px] font-medium text-slate-500 uppercase tracking-wider mb-3">Or Try Sample Canvas</div>
+            <div class="grid grid-cols-3 gap-2.5">
+                <button onclick="loadSample('neon')" class="group relative aspect-square rounded-xl overflow-hidden border border-slate-700 hover:border-indigo-500 transition active:scale-95">
+                    <div class="w-full h-full bg-gradient-to-br from-fuchsia-600 via-purple-700 to-indigo-900 flex flex-col items-center justify-center p-1">
+                        <i class="ph-duotone ph-buildings text-2xl text-white/90 mb-1"></i>
+                        <span class="text-[10px] font-medium text-white">Cyber City</span>
+                    </div>
+                </button>
+                <button onclick="loadSample('sunset')" class="group relative aspect-square rounded-xl overflow-hidden border border-slate-700 hover:border-indigo-500 transition active:scale-95">
+                    <div class="w-full h-full bg-gradient-to-br from-amber-500 via-orange-600 to-rose-800 flex flex-col items-center justify-center p-1">
+                        <i class="ph-duotone ph-sun-horizon text-2xl text-white/90 mb-1"></i>
+                        <span class="text-[10px] font-medium text-white">Golden Peak</span>
+                    </div>
+                </button>
+                <button onclick="loadSample('portrait')" class="group relative aspect-square rounded-xl overflow-hidden border border-slate-700 hover:border-indigo-500 transition active:scale-95">
+                    <div class="w-full h-full bg-gradient-to-br from-emerald-500 via-teal-700 to-cyan-900 flex flex-col items-center justify-center p-1">
+                        <i class="ph-duotone ph-mountains text-2xl text-white/90 mb-1"></i>
+                        <span class="text-[10px] font-medium text-white">Aurora Lake</span>
+                    </div>
+                </button>
+            </div>
+        </div>
+
+        <!-- Hidden File Input -->
+        <input type="file" id="fileInput" accept="image/*" class="hidden">
+
+        <!-- Interactive Canvas Container -->
+        <div id="canvasWrapper" class="hidden relative flex items-center justify-center w-full h-full">
+            <canvas id="editorCanvas" class="max-w-full max-h-full rounded-lg shadow-2xl touch-none"></canvas>
+            
+            <!-- Floating Badge for Active Layer Selection -->
+            <div id="layerControlsBadge" class="hidden absolute top-2 left-1/2 -translate-x-1/2 bg-studio-900/90 backdrop-blur-md border border-slate-700 px-3 py-1.5 rounded-full flex items-center gap-3 shadow-xl z-20">
+                <span class="text-[11px] font-medium text-indigo-300">Drag item on photo</span>
+                <button id="scaleDownLayerBtn" class="w-6 h-6 rounded-full bg-slate-800 flex items-center justify-center text-white active:scale-90"><i class="ph-bold ph-minus text-xs"></i></button>
+                <button id="scaleUpLayerBtn" class="w-6 h-6 rounded-full bg-slate-800 flex items-center justify-center text-white active:scale-90"><i class="ph-bold ph-plus text-xs"></i></button>
+                <button id="deleteLayerBtn" class="w-6 h-6 rounded-full bg-rose-500/20 text-rose-400 flex items-center justify-center active:scale-90"><i class="ph-bold ph-trash text-xs"></i></button>
+            </div>
+
+            <!-- Original Preview Indicator -->
+            <div id="originalBadge" class="hidden absolute bottom-3 left-1/2 -translate-x-1/2 bg-black/75 text-white text-xs font-semibold px-3 py-1 rounded-full border border-white/20 pointer-events-none">
+                ORIGINAL IMAGE
+            </div>
+        </div>
+    </main>
+
+    <!-- ==================== TOOL CONTROL DRAWER (DYNAMIC) ==================== -->
+    <section id="toolDrawer" class="bg-studio-900 border-t border-slate-800/90 px-4 pt-3 pb-2 z-20 shrink-0 transition-all">
+        
+        <!-- TAB 1: ADJUSTMENTS -->
+        <div id="panel-adjust" class="tool-panel space-y-3">
+            <!-- Adjustment Parameter Selector Pills -->
+            <div class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1" id="adjustPills">
+                <button data-adj="brightness" class="adj-pill active shrink-0 px-3 py-1.5 rounded-xl text-xs font-medium bg-indigo-600 text-white flex items-center gap-1.5 transition">
+                    <i class="ph-bold ph-sun"></i> Brightness
+                </button>
+                <button data-adj="contrast" class="adj-pill shrink-0 px-3 py-1.5 rounded-xl text-xs font-medium bg-slate-800 text-slate-300 hover:bg-slate-700 flex items-center gap-1.5 transition">
+                    <i class="ph-bold ph-circle-half"></i> Contrast
+                </button>
+                <button data-adj="saturate" class="adj-pill shrink-0 px-3 py-1.5 rounded-xl text-xs font-medium bg-slate-800 text-slate-300 hover:bg-slate-700 flex items-center gap-1.5 transition">
+                    <i class="ph-bold ph-drop"></i> Saturation
+                </button>
+                <button data-adj="blur" class="adj-pill shrink-0 px-3 py-1.5 rounded-xl text-xs font-medium bg-slate-800 text-slate-300 hover:bg-slate-700 flex items-center gap-1.5 transition">
+                    <i class="ph-bold ph-drop-half-bottom"></i> Blur
+                </button>
+                <button data-adj="sepia" class="adj-pill shrink-0 px-3 py-1.5 rounded-xl text-xs font-medium bg-slate-800 text-slate-300 hover:bg-slate-700 flex items-center gap-1.5 transition">
+                    <i class="ph-bold ph-coffee"></i> Sepia
+                </button>
+                <button data-adj="grayscale" class="adj-pill shrink-0 px-3 py-1.5 rounded-xl text-xs font-medium bg-slate-800 text-slate-300 hover:bg-slate-700 flex items-center gap-1.5 transition">
+                    <i class="ph-bold ph-gradient"></i> B&W
+                </button>
+                <button data-adj="hue" class="adj-pill shrink-0 px-3 py-1.5 rounded-xl text-xs font-medium bg-slate-800 text-slate-300 hover:bg-slate-700 flex items-center gap-1.5 transition">
+                    <i class="ph-bold ph-palette"></i> Hue
+                </button>
+            </div>
+
+            <!-- Active Slider Control -->
+            <div class="bg-slate-800/50 rounded-2xl p-3 border border-slate-800">
+                <div class="flex justify-between items-center mb-1.5">
+                    <span id="activeAdjLabel" class="text-xs font-semibold text-slate-300 uppercase tracking-wider">Brightness</span>
+                    <div class="flex items-center gap-2">
+                        <span id="activeAdjValue" class="text-xs font-mono font-bold text-indigo-400">100%</span>
+                        <button id="resetSingleAdjBtn" class="text-[10px] text-slate-400 hover:text-white underline">Reset</button>
+                    </div>
+                </div>
+                <input type="range" id="adjSlider" min="0" max="200" value="100" class="w-full">
+            </div>
+        </div>
+
+        <!-- TAB 2: FILTERS -->
+        <div id="panel-filters" class="tool-panel hidden">
+            <div class="flex items-center gap-3 overflow-x-auto no-scrollbar py-1" id="filterList">
+                <!-- Populated dynamically via JS with live miniature previews -->
+            </div>
+        </div>
+
+        <!-- TAB 3: TRANSFORM & CROP -->
+        <div id="panel-transform" class="tool-panel hidden space-y-3">
+            <!-- Rotate & Flip Row -->
+            <div class="grid grid-cols-4 gap-2">
+                <button onclick="transformAction('rotateLeft')" class="py-2.5 px-2 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 transition flex flex-col items-center gap-1">
+                    <i class="ph-bold ph-arrow-counter-clockwise text-lg text-indigo-400"></i>
+                    <span class="text-[11px] font-medium">Rotate -90°</span>
+                </button>
+                <button onclick="transformAction('rotateRight')" class="py-2.5 px-2 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 transition flex flex-col items-center gap-1">
+                    <i class="ph-bold ph-arrow-clockwise text-lg text-indigo-400"></i>
+                    <span class="text-[11px] font-medium">Rotate +90°</span>
+                </button>
+                <button onclick="transformAction('flipH')" class="py-2.5 px-2 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 transition flex flex-col items-center gap-1">
+                    <i class="ph-bold ph-arrows-horizontal text-lg text-violet-400"></i>
+                    <span class="text-[11px] font-medium">Flip H</span>
+                </button>
+                <button onclick="transformAction('flipV')" class="py-2.5 px-2 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 transition flex flex-col items-center gap-1">
+                    <i class="ph-bold ph-arrows-vertical text-lg text-violet-400"></i>
+                    <span class="text-[11px] font-medium">Flip V</span>
+                </button>
+            </div>
+
+            <!-- Aspect Ratio Crop Presets -->
+            <div class="flex items-center justify-between gap-2 pt-1">
+                <span class="text-[11px] font-semibold text-slate-400 uppercase shrink-0">Aspect Ratio:</span>
+                <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+                    <button onclick="setAspectRatio('free')" data-ratio="free" class="ratio-btn active px-3 py-1.5 rounded-lg text-xs font-semibold bg-indigo-600 text-white transition">Free</button>
+                    <button onclick="setAspectRatio('1:1')" data-ratio="1:1" class="ratio-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 text-slate-300 transition">1:1 Square</button>
+                    <button onclick="setAspectRatio('4:5')" data-ratio="4:5" class="ratio-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 text-slate-300 transition">4:5 Insta</button>
+                    <button onclick="setAspectRatio('16:9')" data-ratio="16:9" class="ratio-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 text-slate-300 transition">16:9 Wide</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- TAB 4: TEXT & STICKERS -->
+        <div id="panel-overlay" class="tool-panel hidden space-y-2.5">
+            <!-- Add Text Row -->
+            <div class="flex items-center gap-2">
+                <input type="text" id="textInput" placeholder="Enter custom text..." class="flex-1 bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white placeholder-slate-400 focus:outline-none focus:border-indigo-500">
+                
+                <!-- Color Picker -->
+                <input type="color" id="textColorPicker" value="#ffffff" class="w-9 h-9 rounded-xl bg-slate-800 border border-slate-700 p-0.5 cursor-pointer">
+                
+                <!-- Font Switcher -->
+                <select id="textFontSelect" class="bg-slate-800 border border-slate-700 rounded-xl px-2 py-2 text-xs text-slate-200 focus:outline-none">
+                    <option value="Inter">Sans</option>
+                    <option value="Playfair Display">Serif</option>
+                    <option value="Pacifico">Script</option>
+                    <option value="JetBrains Mono">Mono</option>
+                </select>
+
+                <button id="addTextBtn" class="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-xs shrink-0 active:scale-95 transition">
+                    + Add
+                </button>
+            </div>
+
+            <!-- Stickers Strip -->
+            <div class="flex items-center gap-2 overflow-x-auto no-scrollbar py-1">
+                <span class="text-[11px] font-semibold text-slate-400 shrink-0">Stickers:</span>
+                <button onclick="addSticker('🔥')" class="text-2xl hover:scale-125 active:scale-95 transition px-1">🔥</button>
+                <button onclick="addSticker('✨')" class="text-2xl hover:scale-125 active:scale-95 transition px-1">✨</button>
+                <button onclick="addSticker('😎')" class="text-2xl hover:scale-125 active:scale-95 transition px-1">😎</button>
+                <button onclick="addSticker('💜')" class="text-2xl hover:scale-125 active:scale-95 transition px-1">💜</button>
+                <button onclick="addSticker('🚀')" class="text-2xl hover:scale-125 active:scale-95 transition px-1">🚀</button>
+                <button onclick="addSticker('📸')" class="text-2xl hover:scale-125 active:scale-95 transition px-1">📸</button>
+                <button onclick="addSticker('👑')" class="text-2xl hover:scale-125 active:scale-95 transition px-1">👑</button>
+                <button onclick="addSticker('🌈')" class="text-2xl hover:scale-125 active:scale-95 transition px-1">🌈</button>
+                <button onclick="addSticker('⚡')" class="text-2xl hover:scale-125 active:scale-95 transition px-1">⚡</button>
+                <button onclick="addSticker('🎉')" class="text-2xl hover:scale-125 active:scale-95 transition px-1">🎉</button>
+            </div>
+        </div>
+
+    </section>
+
+    <!-- ==================== BOTTOM NAVIGATION BAR (NATIVE ANDROID STYLE) ==================== -->
+    <nav class="h-16 bg-studio-950 border-t border-slate-800/90 grid grid-cols-4 items-center px-2 z-30 shrink-0 pb-safe">
+        <button data-tab="adjust" class="nav-tab active flex flex-col items-center justify-center gap-1 py-1.5 text-indigo-400 transition">
+            <div class="px-4 py-1 rounded-full bg-indigo-500/15 transition-all tab-pill">
+                <i class="ph-fill ph-sliders-horizontal text-xl"></i>
+            </div>
+            <span class="text-[11px] font-semibold">Adjust</span>
+        </button>
+
+        <button data-tab="filters" class="nav-tab flex flex-col items-center justify-center gap-1 py-1.5 text-slate-400 hover:text-slate-200 transition">
+            <div class="px-4 py-1 rounded-full transition-all tab-pill">
+                <i class="ph-bold ph-sparkle text-xl"></i>
+            </div>
+            <span class="text-[11px] font-medium">Filters</span>
+        </button>
+
+        <button data-tab="transform" class="nav-tab flex flex-col items-center justify-center gap-1 py-1.5 text-slate-400 hover:text-slate-200 transition">
+            <div class="px-4 py-1 rounded-full transition-all tab-pill">
+                <i class="ph-bold ph-crop text-xl"></i>
+            </div>
+            <span class="text-[11px] font-medium">Crop & Flip</span>
+        </button>
+
+        <button data-tab="overlay" class="nav-tab flex flex-col items-center justify-center gap-1 py-1.5 text-slate-400 hover:text-slate-200 transition">
+            <div class="px-4 py-1 rounded-full transition-all tab-pill">
+                <i class="ph-bold ph-text-t text-xl"></i>
+            </div>
+            <span class="text-[11px] font-medium">Text & Sticker</span>
+        </button>
+    </nav>
+
+    <!-- ==================== MODAL: EXPORT HIGH-RES IMAGE ==================== -->
+    <div id="exportModal" class="hidden fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-end sm:items-center justify-center p-4">
+        <div class="bg-studio-900 border border-slate-700 w-full max-w-md rounded-3xl p-5 shadow-2xl transform transition-all">
+            <div class="flex justify-between items-center mb-4">
+                <h3 class="text-lg font-bold text-white flex items-center gap-2">
+                    <i class="ph-duotone ph-export text-indigo-400 text-2xl"></i>
+                    Export Studio Image
+                </h3>
+                <button onclick="closeModal('exportModal')" class="p-1.5 rounded-full bg-slate-800 text-slate-400 hover:text-white">
+                    <i class="ph-bold ph-x text-lg"></i>
+                </button>
+            </div>
+
+            <div class="space-y-4">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-400 uppercase mb-2">File Format</label>
+                    <div class="grid grid-cols-2 gap-2.5">
+                        <button id="fmtPng" onclick="selectExportFormat('image/png')" class="fmt-btn active py-3 px-4 rounded-2xl border-2 border-indigo-500 bg-indigo-500/10 text-left transition">
+                            <div class="font-bold text-sm text-white">PNG (Lossless)</div>
+                            <div class="text-[11px] text-slate-400">Best quality, crisp text</div>
+                        </button>
+                        <button id="fmtJpg" onclick="selectExportFormat('image/jpeg')" class="fmt-btn py-3 px-4 rounded-2xl border border-slate-700 bg-slate-800/60 text-left transition">
+                            <div class="font-bold text-sm text-white">JPG (Compact)</div>
+                            <div class="text-[11px] text-slate-400">Smaller size for social</div>
+                        </button>
+                    </div>
+                </div>
+
+                <div>
+                    <div class="flex justify-between text-xs mb-1">
+                        <span class="text-slate-400 font-semibold">Quality</span>
+                        <span id="exportQualityLabel" class="text-indigo-400 font-mono font-bold">100%</span>
+                    </div>
+                    <input type="range" id="exportQualitySlider" min="50" max="100" value="100" class="w-full">
+                </div>
+
+                <button id="confirmDownloadBtn" class="w-full py-3.5 rounded-2xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white font-bold text-sm shadow-lg shadow-indigo-600/30 flex items-center justify-center gap-2 active:scale-95 transition">
+                    <i class="ph-bold ph-download-simple text-lg"></i>
+                    <span>Save to Device Gallery</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== MODAL: UPLOAD / NEW IMAGE ==================== -->
+    <div id="uploadModal" class="hidden fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-end sm:items-center justify-center p-4">
+        <div class="bg-studio-900 border border-slate-700 w-full max-w-md rounded-3xl p-5 shadow-2xl">
+            <div class="flex justify-between items-center mb-4">
+                <h3 class="text-lg font-bold text-white">New Project</h3>
+                <button onclick="closeModal('uploadModal')" class="p-1.5 rounded-full bg-slate-800 text-slate-400 hover:text-white">
+                    <i class="ph-bold ph-x text-lg"></i>
+                </button>
+            </div>
+            
+            <label for="fileInput" onclick="closeModal('uploadModal')" class="w-full py-4 px-4 rounded-2xl bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-sm flex items-center justify-center gap-2 cursor-pointer mb-4 transition">
+                <i class="ph-bold ph-image text-xl"></i>
+                <span>Choose Photo from Phone</span>
+            </label>
+
+            <p class="text-xs font-semibold text-slate-400 uppercase mb-2.5">Load Sample Canvas</p>
+            <div class="grid grid-cols-3 gap-2.5">
+                <button onclick="loadSample('neon'); closeModal('uploadModal');" class="py-3 rounded-xl bg-gradient-to-br from-fuchsia-600 to-indigo-900 text-xs font-semibold text-white">Cyber City</button>
+                <button onclick="loadSample('sunset'); closeModal('uploadModal');" class="py-3 rounded-xl bg-gradient-to-br from-amber-500 to-rose-800 text-xs font-semibold text-white">Golden Peak</button>
+                <button onclick="loadSample('portrait'); closeModal('uploadModal');" class="py-3 rounded-xl bg-gradient-to-br from-emerald-500 to-cyan-900 text-xs font-semibold text-white">Aurora Lake</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== MODAL: NO-LAPTOP PLAY STORE GUIDE ==================== -->
+    <div id="playStoreModal" class="hidden fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-end sm:items-center justify-center p-4">
+        <div class="bg-studio-900 border border-slate-700 w-full max-w-md rounded-3xl p-5 shadow-2xl max-h-[85vh] overflow-y-auto">
+            <div class="flex justify-between items-center mb-3">
+                <div class="flex items-center gap-2">
+                    <div class="w-8 h-8 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center">
+                        <i class="ph-fill ph-google-play-logo text-xl"></i>
+                    </div>
+                    <h3 class="text-base font-bold text-white">Publish on Play Store (Phone Only)</h3>
+                </div>
+                <button onclick="closeModal('playStoreModal')" class="p-1.5 rounded-full bg-slate-800 text-slate-400 hover:text-white">
+                    <i class="ph-bold ph-x text-lg"></i>
+                </button>
+            </div>
+
+            <p class="text-xs text-slate-300 mb-4 leading-relaxed">
+                This app is built as a single-file Progressive Web App ready for Google Play Trusted Web Activity (TWA). You can generate a signed <strong>.AAB (Android App Bundle)</strong> right from your Android browser without a laptop:
+            </p>
+
+            <div class="space-y-3 text-xs">
+                <div class="p-3 rounded-2xl bg-slate-800/80 border border-slate-700/70">
+                    <div class="font-bold text-indigo-400 mb-1">Step 1: Host for Free on Mobile</div>
+                    <p class="text-slate-300">Save this HTML file as <code class="text-amber-300">index.html</code>. Upload it on <strong>Tiiny.host</strong>, <strong>Netlify Drop</strong>, or <strong>GitHub Pages</strong> using Chrome on your phone to get a live HTTPS URL.</p>
+                </div>
+
+                <div class="p-3 rounded-2xl bg-slate-800/80 border border-slate-700/70">
+                    <div class="font-bold text-indigo-400 mb-1">Step 2: Wrap into Android .AAB</div>
+                    <p class="text-slate-300">Open <strong>PWABuilder.com</strong> in Chrome on your phone, paste your HTTPS URL, click <strong>Package for Stores → Android</strong>, and download your Play-Store-ready <code class="text-emerald-300">.aab</code> bundle & signing key.</p>
+                </div>
+
+                <div class="p-3 rounded-2xl bg-slate-800/80 border border-slate-700/70">
+                    <div class="font-bold text-indigo-400 mb-1">Step 3: Upload to Google Play Console</div>
+                    <p class="text-slate-300">Open <strong>play.google.com/console</strong> in Chrome (Desktop Site mode), create your app, upload the <code class="text-emerald-300">.aab</code> file, and submit for review!</p>
+                </div>
+            </div>
+
+            <button onclick="closeModal('playStoreModal')" class="mt-4 w-full py-3 rounded-2xl bg-slate-800 hover:bg-slate-700 text-white font-semibold text-xs">
+                Got it, back to editing
+            </button>
+        </div>
+    </div>
+
+    <!-- Toast Notification Banner -->
+    <div id="toast" class="fixed top-16 left-1/2 -translate-x-1/2 bg-slate-800/95 border border-indigo-500/40 text-white text-xs font-medium px-4 py-2.5 rounded-full shadow-2xl z-50 opacity-0 pointer-events-none transition-opacity duration-300 flex items-center gap-2">
+        <i class="ph-fill ph-check-circle text-emerald-400 text-base"></i>
+        <span id="toastMsg">Action completed</span>
+    </div>
+
+    <!-- ==================== JAVASCRIPT STUDIO ENGINE ==================== -->
+    <script>
+        // --- STATE MANAGEMENT ---
+        const defaultAdjustments = {
+            brightness: 100,
+            contrast: 100,
+            saturate: 100,
+            blur: 0,
+            sepia: 0,
+            grayscale: 0,
+            hue: 0
+        };
+
+        const state = {
+            image: null,
+            adjustments: { ...defaultAdjustments },
+            activeAdjKey: 'brightness',
+            activeFilter: 'original',
+            rotation: 0, // 0, 90, 180, 270
+            flipH: 1,
+            flipV: 1,
+            aspectRatio: 'free', // 'free', '1:1', '4:5', '16:9'
+            overlays: [], // { id, type: 'text'|'sticker', content, x, y, scale, color, font }
+            selectedOverlayId: null,
+            isComparing: false,
+            exportFormat: 'image/png',
+            exportQuality: 1.0,
+            history: []
+        };
+
+        const adjMeta = {
+            brightness: { label: 'Brightness', min: 0, max: 200, unit: '%', def: 100 },
+            contrast:   { label: 'Contrast',   min: 0, max: 200, unit: '%', def: 100 },
+            saturate:   { label: 'Saturation', min: 0, max: 200, unit: '%', def: 100 },
+            blur:       { label: 'Blur',       min: 0, max: 20,  unit: 'px', def: 0 },
+            sepia:      { label: 'Sepia',      min: 0, max: 100, unit: '%', def: 0 },
+            grayscale:  { label: 'Grayscale',  min: 0, max: 100, unit: '%', def: 0 },
+            hue:        { label: 'Hue Rotate', min: 0, max: 360, unit: '°', def: 0 }
+        };
+
+        const filterPresets = [
+            { id: 'original', name: 'Original', css: 'none', values: { ...defaultAdjustments } },
+            { id: 'vivid', name: 'Vivid', css: 'contrast(118%) saturate(145%) brightness(105%)', values: { brightness: 105, contrast: 118, saturate: 145, blur: 0, sepia: 0, grayscale: 0, hue: 0 } },
+            { id: 'noir', name: 'Noir', css: 'grayscale(100%) contrast(135%) brightness(95%)', values: { brightness: 95, contrast: 135, saturate: 0, blur: 0, sepia: 0, grayscale: 100, hue: 0 } },
+            { id: 'warm', name: 'Warm Vintage', css: 'sepia(38%) contrast(108%) brightness(104%) saturate(115%)', values: { brightness: 104, contrast: 108, saturate: 115, blur: 0, sepia: 38, grayscale: 0, hue: 0 } },
+            { id: 'cool', name: 'Cool Tone', css: 'hue-rotate(190deg) saturate(110%) brightness(102%)', values: { brightness: 102, contrast: 105, saturate: 110, blur: 0, sepia: 0, grayscale: 0, hue: 190 } },
+            { id: 'cyberpunk', name: 'Cyberpunk', css: 'hue-rotate(290deg) contrast(130%) saturate(170%)', values: { brightness: 102, contrast: 130, saturate: 170, blur: 0, sepia: 0, grayscale: 0, hue: 290 } },
+            { id: 'fade', name: 'Fade', css: 'contrast(82%) brightness(112%) saturate(80%)', values: { brightness: 112, contrast: 82, saturate: 80, blur: 0, sepia: 10, grayscale: 0, hue: 0 } }
+        ];
+
+        // --- DOM ELEMENTS ---
+        const canvas = document.getElementById('editorCanvas');
+        const ctx = canvas.getContext('2d');
+        const emptyState = document.getElementById('emptyState');
+        const canvasWrapper = document.getElementById('canvasWrapper');
+        const fileInput = document.getElementById('fileInput');
+        const adjSlider = document.getElementById('adjSlider');
+        const activeAdjLabel = document.getElementById('activeAdjLabel');
+        const activeAdjValue = document.getElementById('activeAdjValue');
+        const layerControlsBadge = document.getElementById('layerControlsBadge');
+
+        // --- INITIALIZATION ---
+        function init() {
+            renderFilterButtons();
+            setupEventListeners();
+            updateUndoButton();
+        }
+
+        // --- TOAST HELPER ---
+        let toastTimeout;
+        function showToast(message) {
+            const toast = document.getElementById('toast');
+            document.getElementById('toastMsg').textContent = message;
+            toast.classList.remove('opacity-0');
+            clearTimeout(toastTimeout);
+            toastTimeout = setTimeout(() => {
+                toast.classList.add('opacity-0');
+            }, 2200);
+        }
+
+        // --- HISTORY (UNDO) ---
+        function saveHistory() {
+            if (!state.image) return;
+            const snapshot = JSON.stringify({
+                adjustments: state.adjustments,
+                activeFilter: state.activeFilter,
+                rotation: state.rotation,
+                flipH: state.flipH,
+                flipV: state.flipV,
+                aspectRatio: state.aspectRatio,
+                overlays: state.overlays
+            });
+            state.history.push(snapshot);
+            if (state.history.length > 20) state.history.shift();
+            updateUndoButton();
+        }
+
+        function undo() {
+            if (state.history.length === 0) return;
+            const prev = JSON.parse(state.history.pop());
+            state.adjustments = prev.adjustments;
+            state.activeFilter = prev.activeFilter;
+            state.rotation = prev.rotation;
+            state.flipH = prev.flipH;
+            state.flipV = prev.flipV;
+            state.aspectRatio = prev.aspectRatio;
+            state.overlays = prev.overlays;
+            state.selectedOverlayId = null;
+            
+            syncSliderUI();
+            updateFilterUI();
+            updateRatioUI();
+            updateLayerBadge();
+            renderCanvas();
+            updateUndoButton();
+            showToast('Undid last action');
+        }
+
+        function updateUndoButton() {
+            document.getElementById('undoBtn').disabled = state.history.length === 0;
+        }
+
+        // --- IMAGE LOADING & PROCEDURAL HIGH-RES SAMPLES ---
+        fileInput.addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (event) => {
+                const img = new Image();
+                img.onload = () => {
+                    loadNewImage(img);
+                    showToast('Photo loaded into studio');
+                };
+                img.src = event.target.result;
+            };
+            reader.readAsDataURL(file);
+            fileInput.value = '';
+        });
+
+        function loadSample(type) {
+            // Generate rich, crisp high-res artistic canvas images locally (100% offline capable, zero CORS issues)
+            const offCanvas = document.createElement('canvas');
+            offCanvas.width = 1200;
+            offCanvas.height = 1500;
+            const octx = offCanvas.getContext('2d');
+
+            if (type === 'neon') {
+                const grad = octx.createLinearGradient(0, 0, 1200, 1500);
+                grad.addColorStop(0, '#1e1b4b');
+                grad.addColorStop(0.5, '#701a75');
+                grad.addColorStop(1, '#0f172a');
+                octx.fillStyle = grad;
+                octx.fillRect(0, 0, 1200, 1500);
+
+                // Glowing sun/moon circle
+                const sun = octx.createRadialGradient(600, 520, 40, 600, 520, 340);
+                sun.addColorStop(0, '#f472b6');
+                sun.addColorStop(0.6, '#c026d3');
+                sun.addColorStop(1, 'transparent');
+                octx.fillStyle = sun;
+                octx.beginPath();
+                octx.arc(600, 520, 340, 0, Math.PI * 2);
+                octx.fill();
+
+                // Futuristic skyline silhouettes
+                octx.fillStyle = '#090d16';
+                const buildings = [
+                    [80, 750, 160, 750], [260, 620, 180, 880], [470, 540, 210, 960],
+                    [710, 660, 170, 840], [910, 580, 200, 920]
+                ];
+                buildings.forEach(([x, y, w, h]) => {
+                    octx.fillRect(x, y, w, h);
+                    octx.fillStyle = '#38bdf8';
+                    for (let wy = y + 30; wy < 1420; wy += 45) {
+                        for (let wx = x + 20; wx < x + w - 25; wx += 35) {
+                            if (Math.random() > 0.35) octx.fillRect(wx, wy, 14, 22);
+                        }
+                    }
+                    octx.fillStyle = '#090d16';
+                });
+            } else if (type === 'sunset') {
+                const grad = octx.createLinearGradient(0, 0, 0, 1500);
+                grad.addColorStop(0, '#311042');
+                grad.addColorStop(0.45, '#e11d48');
+                grad.addColorStop(0.75, '#f59e0b');
+                grad.addColorStop(1, '#fef08a');
+                octx.fillStyle = grad;
+                octx.fillRect(0, 0, 1200, 1500);
+
+                // Sun
+                octx.fillStyle = '#fffbeb';
+                octx.beginPath();
+                octx.arc(600, 820, 170, 0, Math.PI * 2);
+                octx.fill();
+
+                // Layered mountain ridges
+                octx.fillStyle = '#4c1d95';
+                octx.beginPath();
+                octx.moveTo(0, 1100); octx.lineTo(350, 780); octx.lineTo(750, 1080); octx.lineTo(1200, 800); octx.lineTo(1200, 1500); octx.lineTo(0, 1500);
+                octx.fill();
+
+                octx.fillStyle = '#1e1b4b';
+                octx.beginPath();
+                octx.moveTo(0, 1220); octx.lineTo(480, 920); octx.lineTo(920, 1240); octx.lineTo(1200, 1020); octx.lineTo(1200, 1500); octx.lineTo(0, 1500);
+                octx.fill();
+            } else {
+                const grad = octx.createLinearGradient(0, 0, 1200, 1500);
+                grad.addColorStop(0, '#022c22');
+                grad.addColorStop(0.5, '#0f766e');
+                grad.addColorStop(1, '#1e3a8a');
+                octx.fillStyle = grad;
+                octx.fillRect(0, 0, 1200, 1500);
+
+                // Aurora ribbons
+                octx.strokeStyle = 'rgba(52, 211, 153, 0.45)';
+                octx.lineWidth = 90;
+                octx.lineCap = 'round';
+                octx.beginPath();
+                octx.moveTo(-100, 450);
+                octx.bezierCurveTo(400, 200, 800, 700, 1300, 350);
+                octx.stroke();
+
+                octx.strokeStyle = 'rgba(129, 140, 248, 0.35)';
+                octx.beginPath();
+                octx.moveTo(-100, 620);
+                octx.bezierCurveTo(450, 850, 750, 350, 1300, 600);
+                octx.stroke();
+
+                // Stars
+                octx.fillStyle = '#ffffff';
+                for (let i = 0; i < 90; i++) {
+                    octx.beginPath();
+                    octx.arc(Math.random() * 1200, Math.random() * 1100, Math.random() * 3 + 1, 0, Math.PI * 2);
+                    octx.fill();
+                }
+            }
+
+            const img = new Image();
+            img.onload = () => {
+                loadNewImage(img);
+                showToast('Sample canvas ready');
+            };
+            img.src = offCanvas.toDataURL('image/png');
+        }
+
+        function loadNewImage(img) {
+            state.image = img;
+            state.adjustments = { ...defaultAdjustments };
+            state.activeFilter = 'original';
+            state.rotation = 0;
+            state.flipH = 1;
+            state.flipV = 1;
+            state.aspectRatio = 'free';
+            state.overlays = [];
+            state.selectedOverlayId = null;
+            state.history = [];
+
+            emptyState.classList.add('hidden');
+            canvasWrapper.classList.remove('hidden');
+
+            syncSliderUI();
+            updateFilterUI();
+            updateRatioUI();
+            updateLayerBadge();
+            updateUndoButton();
+            renderCanvas();
+        }
+
+        // --- CORE RENDERING PIPELINE ---
+        function getFilterString() {
+            const a = state.adjustments;
+            return `brightness(${a.brightness}%) contrast(${a.contrast}%) saturate(${a.saturate}%) blur(${a.blur}px) sepia(${a.sepia}%) grayscale(${a.grayscale}%) hue-rotate(${a.hue}deg)`;
+        }
+
+        function renderCanvas(targetCtx = ctx, targetCanvas = canvas, isExport = false) {
+            if (!state.image) return;
+
+            const isRotated90 = state.rotation % 180 !== 0;
+            const rawW = isRotated90 ? state.image.height : state.image.width;
+            const rawH = isRotated90 ? state.image.width : state.image.height;
+
+            // Calculate crop dimensions based on selected aspect ratio
+            let cropW = rawW;
+            let cropH = rawH;
+
+            if (state.aspectRatio !== 'free') {
+                const [rw, rh] = state.aspectRatio.split(':').map(Number);
+                const targetRatio = rw / rh;
+                const currentRatio = rawW / rawH;
+
+                if (currentRatio > targetRatio) {
+                    cropW = rawH * targetRatio;
+                } else {
+                    cropH = rawW / targetRatio;
+                }
+            }
+
+            targetCanvas.width = Math.round(cropW);
+            targetCanvas.height = Math.round(cropH);
+
+            targetCtx.save();
+            targetCtx.clearRect(0, 0, targetCanvas.width, targetCanvas.height);
+
+            // Apply real-time CSS-compatible Canvas 2D filters unless holding Compare
+            targetCtx.filter = state.isComparing ? 'none' : getFilterString();
+
+            // Center transform for rotation & flip
+            targetCtx.translate(targetCanvas.width / 2, targetCanvas.height / 2);
+            targetCtx.rotate((state.rotation * Math.PI) / 180);
+            targetCtx.scale(state.flipH, state.flipV);
+
+            targetCtx.drawImage(
+                state.image,
+                -state.image.width / 2,
+                -state.image.height / 2,
+                state.image.width,
+                state.image.height
+            );
+            targetCtx.restore();
+
+            // Render Text & Sticker Overlays (if not comparing original)
+            if (!state.isComparing) {
+                state.overlays.forEach((item) => {
+                    targetCtx.save();
+                    const posX = item.x * targetCanvas.width;
+                    const posY = item.y * targetCanvas.height;
+                    targetCtx.translate(posX, posY);
+
+                    const baseSize = Math.max(targetCanvas.width, targetCanvas.height) * 0.065 * item.scale;
+
+                    if (item.type === 'text') {
+                        targetCtx.font = `700 ${Math.round(baseSize)}px "${item.font}", sans-serif`;
+                        targetCtx.textAlign = 'center';
+                        targetCtx.textBaseline = 'middle';
+                        
+                        // Subtle shadow for readability on bright photos
+                        targetCtx.shadowColor = 'rgba(0,0,0,0.65)';
+                        targetCtx.shadowBlur = baseSize * 0.25;
+                        targetCtx.shadowOffsetY = baseSize * 0.06;
+                        
+                        targetCtx.fillStyle = item.color;
+                        targetCtx.fillText(item.content, 0, 0);
+
+                        // Selection outline in editor view
+                        if (!isExport && item.id === state.selectedOverlayId) {
+                            const metrics = targetCtx.measureText(item.content);
+                            const pad = baseSize * 0.3;
+                            targetCtx.shadowColor = 'transparent';
+                            targetCtx.strokeStyle = '#818cf8';
+                            targetCtx.lineWidth = Math.max(3, targetCanvas.width * 0.004);
+                            targetCtx.setLineDash([10, 6]);
+                            targetCtx.strokeRect(
+                                -metrics.width / 2 - pad,
+                                -baseSize / 2 - pad * 0.6,
+                                metrics.width + pad * 2,
+                                baseSize + pad * 1.2
+                            );
+                        }
+                    } else if (item.type === 'sticker') {
+                        const emojiSize = baseSize * 1.5;
+                        targetCtx.font = `${Math.round(emojiSize)}px sans-serif`;
+                        targetCtx.textAlign = 'center';
+                        targetCtx.textBaseline = 'middle';
+                        targetCtx.fillText(item.content, 0, 0);
+
+                        if (!isExport && item.id === state.selectedOverlayId) {
+                            const box = emojiSize * 1.2;
+                            targetCtx.strokeStyle = '#818cf8';
+                            targetCtx.lineWidth = Math.max(3, targetCanvas.width * 0.004);
+                            targetCtx.setLineDash([10, 6]);
+                            targetCtx.strokeRect(-box / 2, -box / 2, box, box);
+                        }
+                    }
+                    targetCtx.restore();
+                });
+            }
+        }
+
+        // --- UI SYNCHRONIZATION ---
+        function syncSliderUI() {
+            const key = state.activeAdjKey;
+            const meta = adjMeta[key];
+            const val = state.adjustments[key];
+
+            activeAdjLabel.textContent = meta.label;
+            activeAdjValue.textContent = `${val}${meta.unit}`;
+            adjSlider.min = meta.min;
+            adjSlider.max = meta.max;
+            adjSlider.value = val;
+        }
+
+        function renderFilterButtons() {
+            const container = document.getElementById('filterList');
+            container.innerHTML = filterPresets.map(f => `
+                <button onclick="applyFilter('${f.id}')" data-filter="${f.id}" class="filter-card shrink-0 flex flex-col items-center gap-1.5 group">
+                    <div class="w-16 h-16 rounded-2xl overflow-hidden border-2 ${state.activeFilter === f.id ? 'border-indigo-500 shadow-lg shadow-indigo-500/30' : 'border-slate-700'} transition">
+                        <div class="w-full h-full bg-gradient-to-tr from-indigo-500 via-pink-500 to-amber-400" style="filter: ${f.css}"></div>
+                    </div>
+                    <span class="text-[11px] font-medium ${state.activeFilter === f.id ? 'text-indigo-400 font-semibold' : 'text-slate-400'}">${f.name}</span>
+                </button>
+            `).join('');
+        }
+
+        function updateFilterUI() {
+            document.querySelectorAll('.filter-card').forEach(btn => {
+                const isSelected = btn.dataset.filter === state.activeFilter;
+                const box = btn.querySelector('div');
+                const label = btn.querySelector('span');
+                box.className = `w-16 h-16 rounded-2xl overflow-hidden border-2 transition ${isSelected ? 'border-indigo-500 shadow-lg shadow-indigo-500/30' : 'border-slate-700'}`;
+                label.className = `text-[11px] transition ${isSelected ? 'text-indigo-400 font-semibold' : 'text-slate-400 font-medium'}`;
+            });
+        }
+
+        function updateRatioUI() {
+            document.querySelectorAll('.ratio-btn').forEach(btn => {
+                const active = btn.dataset.ratio === state.aspectRatio;
+                btn.className = `ratio-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition ${active ? 'bg-indigo-600 text-white' : 'bg-slate-800 text-slate-300'}`;
+            });
+        }
+
+        function updateLayerBadge() {
+            if (state.selectedOverlayId) {
+                layerControlsBadge.classList.remove('hidden');
+            } else {
+                layerControlsBadge.classList.add('hidden');
+            }
+        }
+
+        // --- ACTIONS ---
+        function applyFilter(filterId) {
+            if (!state.image) return showToast('Load an image first');
+            saveHistory();
+            const preset = filterPresets.find(f => f.id === filterId);
+            if (!preset) return;
+            state.activeFilter = filterId;
+            state.adjustments = { ...preset.values };
+            syncSliderUI();
+            updateFilterUI();
+            renderCanvas();
+        }
+
+        function transformAction(type) {
+            if (!state.image) return showToast('Load an image first');
+            saveHistory();
+            if (type === 'rotateLeft') state.rotation = (state.rotation - 90 + 360) % 360;
+            if (type === 'rotateRight') state.rotation = (state.rotation + 90) % 360;
+            if (type === 'flipH') state.flipH *= -1;
+            if (type === 'flipV') state.flipV *= -1;
+            renderCanvas();
+        }
+
+        function setAspectRatio(ratio) {
+            if (!state.image) return showToast('Load an image first');
+            saveHistory();
+            state.aspectRatio = ratio;
+            updateRatioUI();
+            renderCanvas();
+        }
+
+        function addTextOverlay() {
+            if (!state.image) return showToast('Load an image first');
+            const input = document.getElementById('textInput');
+            const text = input.value.trim();
+            if (!text) return showToast('Type some text first');
+
+            saveHistory();
+            const id = Date.now();
+            state.overlays.push({
+                id,
+                type: 'text',
+                content: text,
+                x: 0.5,
+                y: 0.5,
+                scale: 1,
+                color: document.getElementById('textColorPicker').value,
+                font: document.getElementById('textFontSelect').value
+            });
+            state.selectedOverlayId = id;
+            input.value = '';
+            updateLayerBadge();
+            renderCanvas();
+            showToast('Drag text to position');
+        }
+
+        function addSticker(emoji) {
+            if (!state.image) return showToast('Load an image first');
+            saveHistory();
+            const id = Date.now();
+            state.overlays.push({
+                id,
+                type: 'sticker',
+                content: emoji,
+                x: 0.5,
+                y: 0.5,
+                scale: 1
+            });
+            state.selectedOverlayId = id;
+            updateLayerBadge();
+            renderCanvas();
+            showToast('Drag sticker to position');
+        }
+
+        // --- TOUCH & MOUSE DRAGGING FOR OVERLAYS ---
+        let isDraggingOverlay = false;
+
+        function getCanvasNormalizedCoords(clientX, clientY) {
+            const rect = canvas.getBoundingClientRect();
+            return {
+                x: Math.max(0.05, Math.min(0.95, (clientX - rect.left) / rect.width)),
+                y: Math.max(0.05, Math.min(0.95, (clientY - rect.top) / rect.height))
+            };
+        }
+
+        function handlePointerDown(clientX, clientY) {
+            if (!state.image || state.overlays.length === 0) return;
+            const pt = getCanvasNormalizedCoords(clientX, clientY);
+
+            // Find closest overlay within hit radius
+            let closest = null;
+            let minDist = 0.16;
+
+            for (let i = state.overlays.length - 1; i >= 0; i--) {
+                const ov = state.overlays[i];
+                const dist = Math.hypot(ov.x - pt.x, ov.y - pt.y);
+                if (dist < minDist) {
+                    minDist = dist;
+                    closest = ov;
+                    break;
+                }
+            }
+
+            if (closest) {
+                saveHistory();
+                state.selectedOverlayId = closest.id;
+                isDraggingOverlay = true;
+            } else {
+                state.selectedOverlayId = null;
+            }
+            updateLayerBadge();
+            renderCanvas();
+        }
+
+        function handlePointerMove(clientX, clientY) {
+            if (!isDraggingOverlay || !state.selectedOverlayId) return;
+            const pt = getCanvasNormalizedCoords(clientX, clientY);
+            const ov = state.overlays.find(o => o.id === state.selectedOverlayId);
+            if (ov) {
+                ov.x = pt.x;
+                ov.y = pt.y;
+                renderCanvas();
+            }
+        }
+
+        function handlePointerUp() {
+            isDraggingOverlay = false;
+        }
+
+        // --- MODALS & EXPORT ---
+        function openModal(id) {
+            document.getElementById(id).classList.remove('hidden');
+        }
+        function closeModal(id) {
+            document.getElementById(id).classList.add('hidden');
+        }
+
+        function selectExportFormat(fmt) {
+            state.exportFormat = fmt;
+            const isPng = fmt === 'image/png';
+            document.getElementById('fmtPng').className = `fmt-btn py-3 px-4 rounded-2xl text-left transition ${isPng ? 'border-2 border-indigo-500 bg-indigo-500/10' : 'border border-slate-700 bg-slate-800/60'}`;
+            document.getElementById('fmtJpg').className = `fmt-btn py-3 px-4 rounded-2xl text-left transition ${!isPng ? 'border-2 border-indigo-500 bg-indigo-500/10' : 'border border-slate-700 bg-slate-800/60'}`;
+        }
+
+        function exportHighResImage() {
+            if (!state.image) return;
+            const exportCanvas = document.createElement('canvas');
+            const exportCtx = exportCanvas.getContext('2d');
+            
+            renderCanvas(exportCtx, exportCanvas, true);
+
+            const ext = state.exportFormat === 'image/png' ? 'png' : 'jpg';
+            const dataUrl = exportCanvas.toDataURL(state.exportFormat, state.exportQuality);
+            
+            const link = document.createElement('a');
+            link.download = `LuminaStudio_${Date.now()}.${ext}`;
+            link.href = dataUrl;
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+
+            closeModal('exportModal');
+            showToast(`Saved high-res ${ext.toUpperCase()}!`);
+        }
+
+        // --- EVENT LISTENERS SETUP ---
+        function setupEventListeners() {
+            // Bottom Nav Tabs
+            document.querySelectorAll('.nav-tab').forEach(tab => {
+                tab.addEventListener('click', () => {
+                    const target = tab.dataset.tab;
+                    
+                    document.querySelectorAll('.nav-tab').forEach(t => {
+                        t.classList.remove('text-indigo-400');
+                        t.classList.add('text-slate-400');
+                        t.querySelector('.tab-pill').classList.remove('bg-indigo-500/15');
+                    });
+
+                    tab.classList.remove('text-slate-400');
+                    tab.classList.add('text-indigo-400');
+                    tab.querySelector('.tab-pill').classList.add('bg-indigo-500/15');
+
+                    document.querySelectorAll('.tool-panel').forEach(p => p.classList.add('hidden'));
+                    document.getElementById(`panel-${target}`).classList.remove('hidden');
+                });
+            });
+
+            // Adjustment Pills
+            document.querySelectorAll('.adj-pill').forEach(pill => {
+                pill.addEventListener('click', () => {
+                    document.querySelectorAll('.adj-pill').forEach(p => {
+                        p.className = 'adj-pill shrink-0 px-3 py-1.5 rounded-xl text-xs font-medium bg-slate-800 text-slate-300 hover:bg-slate-700 flex items-center gap-1.5 transition';
+                    });
+                    pill.className = 'adj-pill active shrink-0 px-3 py-1.5 rounded-xl text-xs font-medium bg-indigo-600 text-white flex items-center gap-1.5 transition';
+                    
+                    state.activeAdjKey = pill.dataset.adj;
+                    syncSliderUI();
+                });
+            });
+
+            // Adjustment Slider Input
+            let sliderStartSaved = false;
+            adjSlider.addEventListener('pointerdown', () => { sliderStartSaved = false; });
+            adjSlider.addEventListener('input', (e) => {
+                if (!state.image) return;
+                if (!sliderStartSaved) {
+                    saveHistory();
+                    sliderStartSaved = true;
+                }
+                const val = Number(e.target.value);
+                state.adjustments[state.activeAdjKey] = val;
+                activeAdjValue.textContent = `${val}${adjMeta[state.activeAdjKey].unit}`;
+                renderCanvas();
+            });
+
+            // Reset Single Adjustment
+            document.getElementById('resetSingleAdjBtn').addEventListener('click', () => {
+                if (!state.image) return;
+                saveHistory();
+                const def = adjMeta[state.activeAdjKey].def;
+                state.adjustments[state.activeAdjKey] = def;
+                syncSliderUI();
+                renderCanvas();
+            });
+
+            // Top Bar Buttons
+            document.getElementById('undoBtn').addEventListener('click', undo);
+            
+            document.getElementById('resetBtn').addEventListener('click', () => {
+                if (!state.image) return;
+                saveHistory();
+                state.adjustments = { ...defaultAdjustments };
+                state.activeFilter = 'original';
+                state.rotation = 0;
+                state.flipH = 1;
+                state.flipV = 1;
+                state.aspectRatio = 'free';
+                state.overlays = [];
+                state.selectedOverlayId = null;
+                syncSliderUI();
+                updateFilterUI();
+                updateRatioUI();
+                updateLayerBadge();
+                renderCanvas();
+                showToast('Reset to original photo');
+            });
+
+            // Hold-to-Compare Button
+            const compareBtn = document.getElementById('compareBtn');
+            const originalBadge = document.getElementById('originalBadge');
+            const startCompare = (e) => {
+                e.preventDefault();
+                if (!state.image) return;
+                state.isComparing = true;
+                originalBadge.classList.remove('hidden');
+                renderCanvas();
+            };
+            const endCompare = () => {
+                if (!state.isComparing) return;
+                state.isComparing = false;
+                originalBadge.classList.add('hidden');
+                renderCanvas();
+            };
+            compareBtn.addEventListener('mousedown', startCompare);
+            compareBtn.addEventListener('touchstart', startCompare);
+            window.addEventListener('mouseup', endCompare);
+            window.addEventListener('touchend', endCompare);
+
+            // Modals
+            document.getElementById('openUploadModalBtn').addEventListener('click', () => openModal('uploadModal'));
+            document.getElementById('playStoreGuideBtn').addEventListener('click', () => openModal('playStoreModal'));
+            document.getElementById('exportModalBtn').addEventListener('click', () => {
+                if (!state.image) return showToast('Open a photo before exporting');
+                openModal('exportModal');
+            });
+
+            // Export Quality Slider
+            document.getElementById('exportQualitySlider').addEventListener('input', (e) => {
+                const q = Number(e.target.value);
+                state.exportQuality = q / 100;
+                document.getElementById('exportQualityLabel').textContent = `${q}%`;
+            });
+            document.getElementById('confirmDownloadBtn').addEventListener('click', exportHighResImage);
+
+            // Overlay Controls
+            document.getElementById('addTextBtn').addEventListener('click', addTextOverlay);
+            document.getElementById('scaleUpLayerBtn').addEventListener('click', () => {
+                const ov = state.overlays.find(o => o.id === state.selectedOverlayId);
+                if (ov) { saveHistory(); ov.scale = Math.min(3, ov.scale + 0.15); renderCanvas(); }
+            });
+            document.getElementById('scaleDownLayerBtn').addEventListener('click', () => {
+                const ov = state.overlays.find(o => o.id === state.selectedOverlayId);
+                if (ov) { saveHistory(); ov.scale = Math.max(0.4, ov.scale - 0.15); renderCanvas(); }
+            });
+            document.getElementById('deleteLayerBtn').addEventListener('click', () => {
+                if (!state.selectedOverlayId) return;
+                saveHistory();
+                state.overlays = state.overlays.filter(o => o.id !== state.selectedOverlayId);
+                state.selectedOverlayId = null;
+                updateLayerBadge();
+                renderCanvas();
+                showToast('Item removed');
+            });
+
+            // Canvas Mouse & Touch Events for Dragging Layers
+            canvas.addEventListener('mousedown', (e) => handlePointerDown(e.clientX, e.clientY));
+            window.addEventListener('mousemove', (e) => handlePointerMove(e.clientX, e.clientY));
+            window.addEventListener('mouseup', handlePointerUp);
+
+            canvas.addEventListener('touchstart', (e) => {
+                if (e.touches.length === 1) {
+                    handlePointerDown(e.touches[0].clientX, e.touches[0].clientY);
+                }
+            }, { passive: true });
+            canvas.addEventListener('touchmove', (e) => {
+                if (isDraggingOverlay && e.touches.length === 1) {
+                    e.preventDefault();
+                    handlePointerMove(e.touches[0].clientX, e.touches[0].clientY);
+                }
+            }, { passive: false });
+            canvas.addEventListener('touchend', handlePointerUp);
+        }
+
+        // Start App
+        init();
+    </script>
+</body>
+</html>
